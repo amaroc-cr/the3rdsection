@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<body style="margin:0; background:#111; overflow:hidden; font-family:'Courier New', Courier, monospace; color:#fff;">
+
+  <div style="position:absolute; padding:20px; pointer-events:none; z-index:10;">
+    <h1 id="title" style="font-size:28px; letter-spacing:4px; margin:0; transition: opacity 0.5s;">THE THIRD SECTOR</h1>
+    <p style="font-size:12px; opacity:0.6;">Click: Place particles | Q-W-E-R-T-Y-U-I: Play melody</p>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    const scales = [110, 130.81, 146.83, 164.81, 196.00, 220, 261.63, 293.66];
+    let particles = [];
+    let angle = 0;
+
+    window.onresize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
+    window.onresize();
+
+    window.addEventListener('click', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); }, { once: true });
+    window.addEventListener('keydown', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); }, { once: true });
+
+    canvas.addEventListener('click', (e) => {
+      const q = getQuadrant(e.clientX, e.clientY);
+      particles.push({ x: e.clientX, y: e.clientY, q: q, active: false, radius: 6 });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const keys = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
+      const index = keys.indexOf(e.key.toLowerCase());
+      if (index !== -1) playMelodySound(scales[index]);
+    });
+
+    function getQuadrant(x, y) {
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      if (x < cx && y < cy) return 1;
+      if (x >= cx && y < cy) return 2;
+      if (x < cx && y >= cy) return 3; // The Third Sector
+      return 4;
+    }
+
+    function playMelodySound(freq) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.0);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + 1.0);
+    }
+
+    function playRhythmSound(type, isSpecial) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      const time = audioCtx.currentTime;
+      if (type === 'Kick') {
+        const dur = isSpecial ? 0.8 : 0.5;
+        osc.frequency.setValueAtTime(isSpecial ? 110 : 150, time);
+        osc.frequency.exponentialRampToValueAtTime(0.01, time + dur);
+        gain.gain.setValueAtTime(isSpecial ? 0.8 : 1, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + dur);
+      } else if (type === 'Snare') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(400, time);
+        gain.gain.setValueAtTime(0.3, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.1);
+      } else {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(2000, time);
+        gain.gain.setValueAtTime(0.1, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.05);
+      }
+      osc.start(); osc.stop(time + 0.5);
+    }
+
+    function animate() {
+      ctx.fillStyle = 'rgba(17, 17, 17, 0.15)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      angle += 0.04;
+      const currentAngleNormalized = (angle % (Math.PI * 2));
+      const isSector3 = currentAngleNormalized > Math.PI && currentAngleNormalized < Math.PI * 1.5;
+
+      // 让标题随第三象限的触发产生呼吸感
+      document.getElementById('title').style.opacity = isSector3 ? 1 : 0.6;
+
+      ctx.strokeStyle = isSector3 ? '#ffb703' : 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = isSector3 ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(angle) * 800, cy + Math.sin(angle) * 800);
+      ctx.stroke();
+
+      particles.forEach(p => {
+        const pAngle = (Math.atan2(p.y - cy, p.x - cx) + Math.PI * 2) % (Math.PI * 2);
+        if (Math.abs(currentAngleNormalized - pAngle) < 0.08) {
+          if (!p.active) {
+            const types = ['Kick', 'Hihat', 'Kick', 'Snare'];
+            playRhythmSound(types[p.q - 1], p.q === 3);
+            p.active = true; p.radius = 20;
+          }
+        } else { p.active = false; }
+        if (p.radius > 6) p.radius -= 0.5;
+
+        ctx.fillStyle = p.q === 3 ? '#ffb703' : '#fff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>
